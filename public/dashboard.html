@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Dashboard - Student Achievement</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .summary-card {
+            border-radius: 10px;
+            padding: 20px;
+            color: white;
+            margin-bottom: 20px;
+        }
+
+        .bg-acad {
+            background-color: #4e73df;
+        }
+
+        .bg-sports {
+            background-color: #1cc88a;
+        }
+
+        .bg-arts {
+            background-color: #36b9cc;
+        }
+    </style>
+</head>
+
+<body class="bg-light">
+    <nav class="navbar navbar-dark bg-dark px-4">
+        <span class="navbar-brand mb-0 h1">Achievement Dashboard</span>
+        <button onclick="logout()" class="btn btn-outline-danger">Logout</button>
+    </nav>
+
+    <div class="container mt-4">
+        <div class="row" id="summaryContainer">
+            <!-- Summary counts will appear here -->
+        </div>
+
+        <div class="card p-4 mb-4">
+            <h4>Add New Achievement</h4>
+            <form id="achievementForm" enctype="multipart/form-data">
+                <div class="row">
+                    <div class="col-md-3 mb-3">
+                        <input type="text" id="title" class="form-control" placeholder="Achievement Title" required>
+                    </div>
+                    <div class="col-md-2 mb-3">
+                        <input type="date" id="date" class="form-control" required>
+                    </div>
+                    <div class="col-md-2 mb-3">
+                        <select id="category" class="form-select">
+                            <option value="Academic">Academic</option>
+                            <option value="Sports">Sports</option>
+                            <option value="Arts">Arts</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <input type="file" id="certificate" class="form-control" accept=".jpg,.jpeg,.png,.pdf">
+                    </div>
+                    <div class="col-md-2 mb-3">
+                        <button type="submit" class="btn btn-primary w-100">Add</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <h4>My Achievements</h4>
+        <div id="achievementsList" class="row">
+            <!-- Achievements list will appear here -->
+        </div>
+    </div>
+
+    <script>
+        async function fetchSummary() {
+            const res = await fetch('/api/achievements/summary');
+            if (res.ok) {
+                const summary = await res.json();
+                const container = document.getElementById('summaryContainer');
+                container.innerHTML = '';
+                for (const [cat, count] of Object.entries(summary)) {
+                    container.innerHTML += `
+                        <div class="col-md-3">
+                            <div class="summary-card bg-primary">
+                                <h5>${cat}</h5>
+                                <p class="h2">${count}</p>
+                            </div>
+                        </div>
+                    `;
+                }
+            }
+        }
+
+        async function fetchAchievements() {
+            const res = await fetch('/api/achievements');
+            if (res.ok) {
+                const data = await res.json();
+                const list = document.getElementById('achievementsList');
+                list.innerHTML = '';
+                data.forEach(item => {
+                    const downloadBtn = item.certificatePath
+                        ? `<a href="/api/achievements/download/${item.id}" class="btn btn-sm btn-success mt-2">Download Certificate</a>`
+                        : '<small class="text-muted d-block mt-2">No certificate</small>';
+
+                    list.innerHTML += `
+                        <div class="col-md-4 mb-3">
+                            <div class="card h-100 p-3 shadow-sm">
+                                <h5>${item.title}</h5>
+                                <small class="text-muted">${item.date} | ${item.category}</small>
+                                <p class="mt-2 text-truncate">${item.description || ''}</p>
+                                ${downloadBtn}
+                                <button onclick="deleteAchievement('${item.id}')" class="btn btn-sm btn-danger mt-2">Delete</button>
+                            </div>
+                        </div>
+                    `;
+                });
+            }
+        }
+
+        document.getElementById('achievementForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const formData = new FormData();
+            formData.append('title', document.getElementById('title').value);
+            formData.append('date', document.getElementById('date').value);
+            formData.append('category', document.getElementById('category').value);
+            formData.append('description', "");
+
+            const fileInput = document.getElementById('certificate');
+            if (fileInput.files[0]) {
+                formData.append('certificate', fileInput.files[0]);
+            }
+
+            const res = await fetch('/api/achievements/add', {
+                method: 'POST',
+                // Important: Do NOT set Content-Type header when using FormData
+                body: formData
+            });
+
+            if (res.ok) {
+                document.getElementById('achievementForm').reset();
+                fetchAchievements();
+                fetchSummary();
+            } else {
+                const responseText = await res.text();
+                let errorMsg = responseText;
+                try {
+                    const data = JSON.parse(responseText);
+                    errorMsg = data.message || data.error || responseText;
+                } catch (e) {
+                    // Response was HTML (likely a crash page)
+                }
+                console.error('Submission Error:', errorMsg);
+                alert('Error from server: ' + errorMsg);
+            }
+        });
+
+        async function deleteAchievement(id) {
+            if (confirm('Are you sure?')) {
+                const res = await fetch(`/api/achievements/${id}`, { method: 'DELETE' });
+                if (res.ok) {
+                    fetchAchievements();
+                    fetchSummary();
+                }
+            }
+        }
+
+        async function logout() {
+            await fetch('/api/users/logout', { method: 'POST' });
+            window.location.href = '/login.html';
+        }
+
+        // Initial load
+        window.onload = () => {
+            fetchAchievements();
+            fetchSummary();
+        };
+    </script>
+</body>
+
+</html>
